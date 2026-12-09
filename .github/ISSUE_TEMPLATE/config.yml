@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/hairglasses-oss/.github/blob/main/SECURITY.md
+    about: Do not open a public issue for a suspected vulnerability. Follow the security policy.
+  - name: Ask a question or get help
+    url: https://github.com/hairglasses-oss/.github/blob/main/SUPPORT.md
+    about: Where to ask usage questions and what to include.

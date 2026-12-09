@@ -9,3 +9,7 @@ Which checks ran, what did they show, and what remains unverified? For a bug fix
 ## Impact
 
 Call out changes to permissions, external calls, stored data or compatibility. Include recovery steps if needed. Remove this section if it does not apply.
+
+## AI assistance
+
+Name any AI tool used and how much of the change it produced, or write "none". You have read, run and can explain every line.
