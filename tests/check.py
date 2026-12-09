@@ -1,3 +1,4 @@
+import json
 import re
 import sys
 from pathlib import Path
@@ -47,6 +48,37 @@ def updates(data):
             "missing weekly action updates")
 
 
+def contacts(data):
+    require(data.get("blank_issues_enabled") is False, "blank issues bypass the forms")
+    links = data.get("contact_links")
+    require(isinstance(links, list) and links, "missing contact links")
+    for row in links:
+        require(all(isinstance(row.get(k), str) and row[k].strip() for k in ("name", "url", "about")),
+                "incomplete contact link")
+        require(urlsplit(row["url"]).scheme == "https", "non-HTTPS contact link")
+
+
+def ruleset(data):
+    require(data.get("target") == "branch" and data.get("enforcement") == "active", "inactive ruleset")
+    require(data.get("conditions", {}).get("ref_name", {}).get("include") == ["~DEFAULT_BRANCH"],
+            "ruleset misses the default branch")
+    kinds = [row.get("type") for row in data.get("rules", [])]
+    require(kinds and len(set(kinds)) == len(kinds), "missing or repeated rule")
+    return set(kinds)
+
+
+def protects(data):
+    require({"non_fast_forward", "deletion"} <= ruleset(data), "history can be rewritten")
+    require(data.get("bypass_actors") == [], "history protection can be bypassed")
+
+
+def reviews(data):
+    require("pull_request" in ruleset(data), "missing pull request rule")
+    rule = next(row for row in data["rules"] if row["type"] == "pull_request")
+    count = rule.get("parameters", {}).get("required_approving_review_count")
+    require(type(count) is int and count >= 1, "no approval required")
+
+
 def rejects(check, data):
     try:
         check(data)
@@ -57,7 +89,8 @@ def rejects(check, data):
 
 def main():
     for name in ("CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "PULL_REQUEST_TEMPLATE.md", "SECURITY.md",
-                 "SUPPORT.md", "profile/README.md", "LICENSE", "AGENTS.md", "CLAUDE.md"):
+                 "SUPPORT.md", "profile/README.md", "LICENSE", "AGENTS.md", "CLAUDE.md", "AI_POLICY.md",
+                 "docs/lifecycle.md", "docs/going-public.md"):
         require((ROOT / name).read_text().strip(), "missing document")
     owners = (ROOT / ".github/CODEOWNERS").read_text().split()
     require(owners[0] == "*" and len(set(owners[1:])) >= 2, "missing independent reviewer")
@@ -81,12 +114,26 @@ def main():
     updates(policy)
     rejects(updates, dict(policy, version=1))
     rejects(updates, dict(policy, updates=[]))
-    print("Community files, links, forms and dependency policy passed with 10 negative controls")
+    links = yaml.safe_load((ROOT / ".github/ISSUE_TEMPLATE/config.yml").read_text())
+    contacts(links)
+    rejects(contacts, dict(links, blank_issues_enabled=True))
+    rejects(contacts, dict(links, contact_links=[dict(links["contact_links"][0], url="http://example.com")]))
+    force = json.loads((ROOT / "rulesets/block-force-push.json").read_text())
+    protects(force)
+    rejects(protects, dict(force, enforcement="disabled"))
+    rejects(protects, dict(force, rules=[{"type": "deletion"}]))
+    rejects(protects, dict(force, bypass_actors=[{"actor_id": 5, "actor_type": "RepositoryRole"}]))
+    review = json.loads((ROOT / "rulesets/require-pull-request.json").read_text())
+    reviews(review)
+    rejects(reviews, dict(review, conditions={"ref_name": {"include": ["refs/heads/dev"]}}))
+    rejects(reviews, dict(review, rules=[{"type": "pull_request",
+                                          "parameters": {"required_approving_review_count": 0}}]))
+    print("Community files, links, forms, rulesets and dependency policy passed with 17 negative controls")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, KeyError, OSError, TypeError, yaml.YAMLError) as error:
+    except (ValueError, KeyError, OSError, TypeError, StopIteration, yaml.YAMLError) as error:
         print("Community checks failed:", type(error).__name__, file=sys.stderr)
         sys.exit(1)

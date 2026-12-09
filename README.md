@@ -10,6 +10,9 @@ Try a [small agent evaluation](docs/agent-harness/README.md), open a [focused co
 | Improve a skill or MCP tool | [Tool and client compatibility](docs/agent-tools.md) | Pair a valid request with a denied request and check backend call counts. |
 | Change a module or cloud-facing skill | [Infrastructure review matrix](docs/infrastructure.md) | Identify which claim a mock plan can settle and what remains unverified. |
 | Triage issues or retire a stale feature | [Triage and maintenance](docs/triage.md) | Identify a reproducible next step, an owner and a reason to retain or retire the surface. |
+| Move a project between stages or make it public | [Project lifecycle](docs/lifecycle.md) and [going public](docs/going-public.md) | Find the evidence each stage needs and the settings to turn on in the first minutes after a repository becomes public. |
+| Start a README or record a decision | [README outline](docs/readme-template.md) and [decision records](docs/decisions/README.md) | Draft the first screen of a README and check that it states a status and a quick start. |
+| Protect a default branch | [Repository rulesets](rulesets/README.md) | Import both files into a public repository and list the active rulesets. |
 
 ## What other repositories inherit
 
