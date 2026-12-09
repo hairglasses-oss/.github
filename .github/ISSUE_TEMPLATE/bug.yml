@@ -1,0 +1,46 @@
+name: Bug report
+description: Share a reproducible failure with a small, safe example.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a suspected vulnerability, follow the repository's security policy instead.
+        Use synthetic data. Remove credentials, private URLs, personal details and session transcripts from all fields and attachments.
+  - type: input
+    id: version
+    attributes:
+      label: Affected version
+      description: Include the release or commit and relevant platform or runtime version. Enter "unknown" if needed.
+      placeholder: "v1.2.0 on Linux, Python 3.12"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Start from a clean checkout or installation. Include the smallest example and mention any stubbed services.
+      placeholder: |
+        1. Create an empty temporary directory.
+        2. Run the example with the sample input.
+        3. Repeat the same command.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen with that input?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed behavior
+      description: Explain what happened. Include only the relevant sanitized error and exit code, if available.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: If known, include the last working version, frequency or a safe workaround.
