@@ -1,0 +1,6 @@
+{
+  "cases": [
+    {"task": "lines", "text": "one line", "expected": 1},
+    {"task": "words", "text": "two words", "expected": 3}
+  ]
+}
