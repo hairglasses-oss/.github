@@ -33,3 +33,5 @@ These are not settled. Each needs a record before the first outside contribution
 - Whether contributors certify origin with a sign-off line on each commit.
 - Whether dependency updates stay with the built-in updater per repository or move to one shared preset.
 - Where the list of repositories, owners and stages lives, and which check reads it.
+- Whether outside pull requests are accepted from the start, or issues only for the first year.
+- A contact address for conduct reports that reaches more than one person.

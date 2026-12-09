@@ -4,7 +4,7 @@ Every repository in the organization is in one of four stages. The stage says wh
 
 | Stage | Meaning | Visibility |
 | --- | --- | --- |
-| `staging` | Reviewed content is being assembled. Nothing is promised. | Private |
+| `staging` | Reviewed content is being assembled, or the repository is a placeholder. Nothing is promised. | Private |
 | `experimental` | Usable and documented, interfaces may change without notice. | Public or private |
 | `maintained` | Has a release process, an owner and a second reviewer. Breaking changes are announced. | Public |
 | `archived` | Read-only. Kept for reference, not recommended for new use. | Unchanged |
@@ -36,6 +36,19 @@ State the stage in the first screen of the README as a status line, for example 
 - A security policy that names a private reporting route that someone reads.
 
 **Into `archived`.** No commit or release for 12 months, or an owner says it is finished or replaced. Add a README banner with the reason and any successor, close or transfer open issues, set the stage, then archive the repository. Archiving is reversible; deletion is a separate decision for the organization owners.
+
+## Hard stops
+
+Any one of these blocks a move out of `staging`, whatever else is ready:
+
+- A credential anywhere in the history that will be published.
+- Personal data, or names of private systems, in the tree or the history.
+- Code whose origin or licence is unknown, or that someone else may have rights to.
+- No named owner.
+
+## Retiring a maintained project
+
+Say so first. Mark the project deprecated in its README with the reason and any successor, wait 90 days, then archive it. A project that was never `maintained` can be archived without the wait.
 
 ## Who decides
 

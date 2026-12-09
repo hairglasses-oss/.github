@@ -6,6 +6,8 @@ Start with the project's README and local contribution guide. They describe the 
 
 Search open issues and pull requests for related work. For a change to a public interface, default permissions or stored data, describe the problem and a concrete example before investing in a large implementation. For a suspected vulnerability, follow the project's security policy.
 
+These projects are maintained by a small team, so a review can take a week or more. A contribution you submit is licensed under the licence of the repository you submit it to.
+
 ## Make the change easy to review
 
 1. Create a branch from the default branch, using a fork if needed. Keep the change focused on one outcome.
