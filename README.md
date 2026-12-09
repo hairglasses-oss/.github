@@ -27,3 +27,9 @@ python3 -I docs/agent-harness/check.py
 ```
 
 The first checks local links, issue form structure, ownership and dependency policy. The second tests an outcome grader against correct, incorrect and malformed results. See the [lab instructions](docs/agent-harness/README.md) to grade an individual result.
+
+## Repeat the public audit
+
+Run `python3 -IB tests/test_audit.py` for the offline audit controls. To inspect GitHub, use an authenticated GitHub CLI with read access to the project settings, then run `python3 -IB tools/community_audit.py --org hairglasses-oss`. The command makes GET requests only. It prints one JSON report with a UTC timestamp and the per-project results.
+
+Run this after transfers and when onboarding projects. Exit 0 means all observed checks passed, 1 means a setting drifted, and 2 means coverage or permissions were incomplete. Investigate unknowns before making changes. This check counts active public source repositories and reports skipped archives and forks. It does not audit private projects, approvals or workflow execution. Check the result against the [maintainer guide](docs/maintainers.md).
