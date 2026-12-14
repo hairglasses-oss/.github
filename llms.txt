@@ -1,0 +1,31 @@
+# hairglasses-oss/.github
+
+> Organization-wide public community health files, contributor guides, reusable governance rulesets, public community audit scripts, and offline agent harness starter for `hairglasses-oss`.
+
+## Core Documentation
+
+- [README.md](README.md): Starting points, inherited defaults, local verification commands, and public audit instructions.
+- [profile/README.md](profile/README.md): Public organization profile for `hairglasses-oss`.
+- [AGENTS.md](AGENTS.md): Shared contributor and agent instructions (mirrored to `GEMINI.md` and included by `CLAUDE.md`).
+- [docs/maintainers.md](docs/maintainers.md): Maintainer review and release checklist.
+- [docs/lifecycle.md](docs/lifecycle.md): Project lifecycle stages and promotion evidence.
+- [docs/going-public.md](docs/going-public.md): Going-public checklist and repository security controls.
+- [docs/agent-tools.md](docs/agent-tools.md): Tool, skill, and MCP client compatibility guide.
+- [docs/infrastructure.md](docs/infrastructure.md): Infrastructure module and skill review matrix.
+
+## Tools, Rulesets & Starters
+
+- [tools/community_audit.py](tools/community_audit.py): Read-only public community and security settings audit CLI.
+- [tools/source_watch.py](tools/source_watch.py): Upstream reference digest checker.
+- [rulesets/README.md](rulesets/README.md): Importable branch protection and pull request rulesets.
+- [examples/offline-harness/README.md](examples/offline-harness/README.md): Runnable offline CLI and agent harness starter.
+- [docs/agent-harness/README.md](docs/agent-harness/README.md): Minimal offline agent evaluation grader.
+
+## Governance
+
+- [LICENSE](LICENSE): MIT License.
+- [SECURITY.md](SECURITY.md): Private vulnerability reporting policy.
+- [AI_POLICY.md](AI_POLICY.md): AI assistance and human accountability policy.
+- [CONTRIBUTING.md](CONTRIBUTING.md): Contributor guidelines and local checks.
+- [SUPPORT.md](SUPPORT.md): Support channels and issue guidance.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): Community code of conduct.
