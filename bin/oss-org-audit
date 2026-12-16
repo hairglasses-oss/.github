@@ -142,10 +142,12 @@ def iter_repo_files(repo_root: Path) -> list[Path]:
 
 
 def iter_tracked_files_in_skip_dirs(repo_root: Path) -> list[Path]:
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     try:
         proc = subprocess.run(
             ["git", "-c", "core.quotepath=off", "ls-files", "-z"],
             cwd=repo_root,
+            env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=60,
