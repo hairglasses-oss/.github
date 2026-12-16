@@ -1,0 +1,25 @@
+# <repo>
+
+> <one-sentence summary of what this repository provides and its domain boundary>
+
+- Organization: `hairglasses-oss`
+- Maturity tier: `<incubating | beta | stable | deprecated | archived>`
+- Budget target: keep `llms.txt` under 6 KB (hard cap 16 KiB) and link only public HTTPS URLs or verified repository paths.
+
+## Entrypoints
+
+- `README.md`: Overview, architecture boundary, module map, and quickstart.
+- `AGENTS.md` (`CLAUDE.md`, `GEMINI.md`): Canonical local development, safety, and verification instructions.
+- `bin/gate`: Offline verification entrypoint (`./bin/gate --json < /dev/null`).
+
+## Contracts & Schemas
+
+- `PROMOTION_MANIFEST.json`: Planned vetted domains, decoupling prerequisites, and hard exclusions (for incubating or promotion-target repositories).
+- `server.json`: MCP Registry server manifest (`<= 128 KiB`, `<= 8` verb-dispatched tools; MCP server repositories only).
+
+## Governance
+
+- `LICENSE`: OSI-approved license terms.
+- `SECURITY.md`: Private vulnerability reporting channel.
+- `AI_POLICY.md`: Human review, zero AI attribution, and deterministic test-gate rules.
+- `CONTRIBUTING.md`: Pull request workflow and offline verification requirements.
