@@ -246,6 +246,49 @@ test("red control 7: a home path in a tracked file still fails --public-cutover 
   });
 });
 
+function gitInFixture(dir, args) {
+  const proc = spawnSync("git", ["-c", "init.defaultBranch=main", ...args], {
+    cwd: dir,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  assert.equal(proc.status, 0, proc.stderr);
+}
+
+test("untracked files in dist, build, venv and node_modules stay skipped under --public-cutover", () => {
+  withFixture((dir) => {
+    const fakeHome = ["", "home", "alice", "workspace", "demo"].join("/");
+    gitInFixture(dir, ["init", "-q"]);
+    for (const sub of ["dist", "build", "venv", "node_modules"]) {
+      fs.mkdirSync(path.join(dir, sub));
+      fs.writeFileSync(path.join(dir, sub, "cache.txt"), `path=${fakeHome}\n`);
+    }
+    gitInFixture(dir, ["add", "README.md"]);
+    const res = runAudit(["check", dir, "--public-cutover", "--json"]);
+    assert.equal(res.status, 0, res.stdout);
+    assert.equal(res.json.findingCount, 0);
+  });
+});
+
+test("red control 8: a home path in a tracked dist/ file fails --public-cutover", () => {
+  withFixture((dir) => {
+    const fakeHome = ["", "home", "alice", "workspace", "demo"].join("/");
+    gitInFixture(dir, ["init", "-q"]);
+    fs.mkdirSync(path.join(dir, "dist"));
+    fs.writeFileSync(path.join(dir, "dist", "bundle.js"), `const root = "${fakeHome}";\n`);
+    fs.mkdirSync(path.join(dir, "build"));
+    fs.writeFileSync(path.join(dir, "build", "untracked.txt"), `path=${fakeHome}\n`);
+    gitInFixture(dir, ["add", "dist/bundle.js"]);
+    const res = runAudit(["check", dir, "--public-cutover", "--json"]);
+    assert.equal(res.status, 100);
+    const leaks = res.json.findings.filter((f) => f.code === "public_cutover_home_path_leak");
+    assert.deepEqual(
+      leaks.map((f) => f.path),
+      ["dist/bundle.js:1"],
+    );
+  });
+});
+
 test("red control 6: non-HTTPS markdown link is rejected", () => {
   withFixture((dir) => {
     const badUrl = ["http", "://example.org/insecure"].join("");
