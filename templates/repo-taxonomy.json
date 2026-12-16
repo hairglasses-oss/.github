@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "1.0.0",
+  "organization": "hairglasses-oss",
+  "description": "Controlled GitHub repository topic taxonomy for hairglasses-oss. Active repositories should assign at least one topic from each required group.",
+  "requiredTopicGroups": [
+    "organization",
+    "tier",
+    "language",
+    "domain"
+  ],
+  "groups": {
+    "organization": {
+      "cardinality": "exact-1",
+      "topics": [
+        "hairglasses-oss"
+      ]
+    },
+    "tier": {
+      "cardinality": "exact-1",
+      "topics": [
+        "tier-incubating",
+        "tier-beta",
+        "tier-stable",
+        "tier-deprecated",
+        "tier-archived"
+      ]
+    },
+    "language": {
+      "cardinality": "min-1",
+      "topics": [
+        "go",
+        "python",
+        "rust",
+        "typescript",
+        "javascript",
+        "shell",
+        "lua",
+        "qml",
+        "opentofu",
+        "markdown"
+      ]
+    },
+    "domain": {
+      "cardinality": "min-1",
+      "topics": [
+        "mcp-server",
+        "mcp-apps",
+        "agent-harness",
+        "llm-discovery",
+        "evals",
+        "wayland-desktop",
+        "hyprland",
+        "themes",
+        "devtools",
+        "cli",
+        "sdk",
+        "infrastructure",
+        "governance",
+        "plugins",
+        "forensics",
+        "research"
+      ]
+    }
+  }
+}

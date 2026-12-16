@@ -1,0 +1,646 @@
+#!/usr/bin/env python3
+"""Deterministic Hairglasses OSS repository governance and public-cutover auditor."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+SCHEMA_VERSION = "1.0.0"
+EXIT_OK = 0
+EXIT_ERROR = 1
+EXIT_USAGE = 2
+EXIT_FINDINGS = 100
+
+MAX_LLMS_BYTES = 16384
+MAX_SERVER_JSON_BYTES = 131072
+MAX_SERVER_TOOLS = 8
+MAX_PUBLISHER_META_BYTES = 4096
+MAX_SCAN_FILE_BYTES = 524288
+MAX_REPORTED_FINDINGS = 100
+
+SKIP_DIRS = {
+    ".git",
+    "node_modules",
+    "__pycache__",
+    ".pytest_cache",
+    ".venv",
+    "venv",
+    "dist",
+    "build",
+}
+
+GOVERNANCE_FILES = (
+    "LICENSE",
+    "SECURITY.md",
+    "AI_POLICY.md",
+    "CONTRIBUTING.md",
+    "README.md",
+)
+
+MATURITY_TIERS = {
+    "incubating",
+    "beta",
+    "stable",
+    "deprecated",
+    "archived",
+}
+
+REVERSE_DNS_RE = re.compile(r"^[a-z0-9][a-z0-9.-]*/[a-z0-9][a-z0-9._-]*$")
+SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+MD_LINK_RE = re.compile(r"\]\(([^)]+)\)")
+
+AI_COAUTHOR_RE = re.compile(
+    r"^\s*Co-Authored-By:\s*.*\b(?:claude|anthropic|openai|codex|gemini|copilot|chatgpt|cursor|ai-assistant|bot)\b",
+    re.IGNORECASE,
+)
+AI_GENERATED_RE = re.compile(
+    r"^\s*(?:🤖\s*)?Generated\s+(?:with|by)\s+(?:Claude|Codex|Gemini|ChatGPT|Copilot|OpenAI|Anthropic|AI\b)",
+    re.IGNORECASE,
+)
+
+IPV4_CANDIDATE_RE = re.compile(r"(?<![0-9.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![0-9.])")
+INTERNAL_HOST_RE = re.compile(
+    r"\b[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.(?:internal|local|lan|corp|home\.arpa|ts\.net|tailscale\.net)\b",
+    re.IGNORECASE,
+)
+HOME_PATH_RE = re.compile(r"(?:^|[\s\"'(=:])(?:(?:/home|/Users)/[A-Za-z0-9._-]+/|C:\\Users\\[A-Za-z0-9._-]+\\)")
+PEM_KEY_RE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
+
+
+def add_finding(
+    findings: list[dict[str, str]],
+    code: str,
+    rel_path: str,
+    message: str,
+    severity: str = "error",
+) -> None:
+    findings.append(
+        {
+            "code": code,
+            "severity": severity,
+            "path": rel_path,
+            "message": message,
+        }
+    )
+
+
+def is_private_ipv4(a: int, b: int, c: int, d: int) -> bool:
+    if any(octet > 255 for octet in (a, b, c, d)):
+        return False
+    if a == 10:
+        return True
+    if a == 172 and 16 <= b <= 31:
+        return True
+    if a == 192 and b == 168:
+        return True
+    if a == 100 and 64 <= b <= 127:
+        return True
+    return False
+
+
+def read_text_bounded(path: Path) -> str | None:
+    try:
+        if path.stat().st_size > MAX_SCAN_FILE_BYTES:
+            return None
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    if b"\x00" in raw:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def iter_repo_files(repo_root: Path) -> list[Path]:
+    result: list[Path] = []
+    for root, dirs, files in os.walk(repo_root, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        root_path = Path(root)
+        for name in sorted(files):
+            candidate = root_path / name
+            if candidate.is_symlink():
+                try:
+                    resolved = candidate.resolve(strict=True)
+                except OSError:
+                    continue
+                if not resolved.is_relative_to(repo_root):
+                    continue
+            result.append(candidate)
+    return result
+
+
+def check_governance_files(repo_root: Path, findings: list[dict[str, str]]) -> None:
+    for name in GOVERNANCE_FILES:
+        path = repo_root / name
+        if not path.exists() or not path.is_file():
+            add_finding(findings, "missing_governance_file", name, f"Required governance file missing: {name}")
+            continue
+        text = read_text_bounded(path)
+        if text is None or not text.strip():
+            add_finding(findings, "missing_governance_file", name, f"Required governance file is empty: {name}")
+
+
+def is_mirror_aligned(repo_root: Path, agents_path: Path, agents_text: str, mirror_path: Path) -> bool:
+    if mirror_path.is_symlink():
+        try:
+            if mirror_path.resolve(strict=True) == agents_path.resolve(strict=True):
+                return True
+        except OSError:
+            return False
+    mirror_text = read_text_bounded(mirror_path)
+    if mirror_text is None or not mirror_text.strip():
+        return False
+    if mirror_text.strip() == agents_text.strip():
+        return True
+    non_empty = [line.strip() for line in mirror_text.splitlines() if line.strip()]
+    if not non_empty:
+        return False
+    if non_empty[0] == "@AGENTS.md" and len(non_empty) <= 15:
+        return True
+    head = non_empty[:5]
+    if any("AGENTS.md" in line for line in head) and len(non_empty) <= 15:
+        return True
+    return False
+
+
+def check_agent_instructions(repo_root: Path, findings: list[dict[str, str]]) -> None:
+    agents_path = repo_root / "AGENTS.md"
+    agents_text = read_text_bounded(agents_path) if agents_path.is_file() else None
+    if agents_text is None or not agents_text.strip():
+        add_finding(findings, "missing_agent_instructions", "AGENTS.md", "Required AGENTS.md is missing or empty")
+        return
+
+    for mirror_name in ("CLAUDE.md", "GEMINI.md"):
+        mirror_path = repo_root / mirror_name
+        if not mirror_path.exists() and not mirror_path.is_symlink():
+            add_finding(
+                findings,
+                "missing_agent_instructions",
+                mirror_name,
+                f"Required agent instruction mirror missing: {mirror_name}",
+            )
+            continue
+        if not is_mirror_aligned(repo_root, agents_path, agents_text, mirror_path):
+            add_finding(
+                findings,
+                "agent_instructions_drift",
+                mirror_name,
+                f"{mirror_name} drifted from AGENTS.md (must be a symlink, exact mirror, or thin @AGENTS.md pointer)",
+            )
+
+
+def check_llms_txt(repo_root: Path, findings: list[dict[str, str]]) -> None:
+    path = repo_root / "llms.txt"
+    if not path.is_file():
+        add_finding(findings, "missing_llms_txt", "llms.txt", "Required LLM discovery index llms.txt is missing")
+        return
+    raw = path.read_bytes()
+    if not raw.strip():
+        add_finding(findings, "missing_llms_txt", "llms.txt", "llms.txt is empty")
+        return
+    if len(raw) > MAX_LLMS_BYTES:
+        add_finding(
+            findings,
+            "llms_txt_oversized",
+            "llms.txt",
+            f"llms.txt is {len(raw)} bytes, exceeding {MAX_LLMS_BYTES} byte cap",
+        )
+    text = raw.decode("utf-8", errors="replace")
+    for match in MD_LINK_RE.findall(text):
+        target = match.strip().split()[0]
+        parsed = urlsplit(target)
+        if parsed.scheme and parsed.scheme != "https":
+            add_finding(
+                findings,
+                "non_https_link",
+                "llms.txt",
+                f"Non-HTTPS link scheme '{parsed.scheme}' in llms.txt",
+            )
+
+
+def check_server_json(repo_root: Path, findings: list[dict[str, str]]) -> None:
+    path = repo_root / "server.json"
+    if not path.exists():
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        add_finding(findings, "server_json_invalid", "server.json", f"Invalid JSON in server.json: {exc}")
+        return
+    if not isinstance(data, dict):
+        add_finding(findings, "server_json_invalid", "server.json", "server.json root must be a JSON object")
+        return
+
+    compact_size = len(json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    if compact_size > MAX_SERVER_JSON_BYTES:
+        add_finding(
+            findings,
+            "server_json_oversized",
+            "server.json",
+            f"Compact server.json is {compact_size} bytes, exceeding {MAX_SERVER_JSON_BYTES} byte cap",
+        )
+
+    name = data.get("name")
+    if not isinstance(name, str) or not REVERSE_DNS_RE.fullmatch(name):
+        add_finding(
+            findings,
+            "server_json_schema_error",
+            "server.json",
+            "server.json 'name' must be a reverse-DNS identifier (e.g. io.github.org/server)",
+        )
+    version = data.get("version")
+    if not isinstance(version, str) or not SEMVER_RE.fullmatch(version):
+        add_finding(findings, "server_json_schema_error", "server.json", "server.json 'version' must be valid semver")
+    description = data.get("description")
+    if not isinstance(description, str) or not description.strip() or len(description) > 512:
+        add_finding(
+            findings,
+            "server_json_schema_error",
+            "server.json",
+            "server.json 'description' must be a non-empty string <= 512 chars",
+        )
+
+    tools = data.get("tools")
+    if tools is not None:
+        if not isinstance(tools, list):
+            add_finding(findings, "server_json_schema_error", "server.json", "server.json 'tools' must be a list")
+        else:
+            if len(tools) > MAX_SERVER_TOOLS:
+                add_finding(
+                    findings,
+                    "server_json_tool_budget",
+                    "server.json",
+                    f"server.json declares {len(tools)} tools, exceeding max budget of {MAX_SERVER_TOOLS}",
+                )
+            for idx, entry in enumerate(tools):
+                if (
+                    not isinstance(entry, dict)
+                    or not isinstance(entry.get("name"), str)
+                    or not entry["name"].strip()
+                    or not isinstance(entry.get("description"), str)
+                    or not entry["description"].strip()
+                ):
+                    add_finding(
+                        findings,
+                        "server_json_schema_error",
+                        "server.json",
+                        f"server.json tools[{idx}] requires non-empty 'name' and 'description'",
+                    )
+
+    meta = data.get("_meta")
+    if isinstance(meta, dict):
+        pub_key = "io.modelcontextprotocol.registry/publisher-provided"
+        if pub_key in meta:
+            pub_size = len(json.dumps(meta[pub_key], separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+            if pub_size > MAX_PUBLISHER_META_BYTES:
+                add_finding(
+                    findings,
+                    "server_json_meta_oversized",
+                    "server.json",
+                    f"Publisher _meta is {pub_size} bytes, exceeding {MAX_PUBLISHER_META_BYTES} byte cap",
+                )
+
+
+def check_promotion_manifest(repo_root: Path, findings: list[dict[str, str]]) -> None:
+    path = repo_root / "PROMOTION_MANIFEST.json"
+    if not path.exists():
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        add_finding(
+            findings,
+            "promotion_manifest_invalid",
+            "PROMOTION_MANIFEST.json",
+            f"Invalid JSON in PROMOTION_MANIFEST.json: {exc}",
+        )
+        return
+    if not isinstance(data, dict):
+        add_finding(
+            findings,
+            "promotion_manifest_invalid",
+            "PROMOTION_MANIFEST.json",
+            "PROMOTION_MANIFEST.json root must be a JSON object",
+        )
+        return
+    if data.get("schemaVersion") != "1.0.0":
+        add_finding(
+            findings,
+            "promotion_manifest_schema_error",
+            "PROMOTION_MANIFEST.json",
+            "PROMOTION_MANIFEST.json schemaVersion must be '1.0.0'",
+        )
+    repo_info = data.get("repository")
+    if (
+        not isinstance(repo_info, dict)
+        or not isinstance(repo_info.get("name"), str)
+        or not repo_info["name"].strip()
+        or not isinstance(repo_info.get("organization"), str)
+        or not repo_info["organization"].strip()
+        or repo_info.get("visibility") not in {"private", "public"}
+        or repo_info.get("maturityTier") not in MATURITY_TIERS
+        or not isinstance(repo_info.get("summary"), str)
+        or len(repo_info["summary"].strip()) < 10
+    ):
+        add_finding(
+            findings,
+            "promotion_manifest_schema_error",
+            "PROMOTION_MANIFEST.json",
+            "PROMOTION_MANIFEST.json 'repository' metadata is missing or invalid",
+        )
+    domains = data.get("plannedDomains")
+    if not isinstance(domains, list) or not domains:
+        add_finding(
+            findings,
+            "promotion_manifest_schema_error",
+            "PROMOTION_MANIFEST.json",
+            "PROMOTION_MANIFEST.json 'plannedDomains' must be a non-empty list",
+        )
+    prereqs = data.get("decouplingPrerequisites")
+    if not isinstance(prereqs, list) or not prereqs:
+        add_finding(
+            findings,
+            "promotion_manifest_schema_error",
+            "PROMOTION_MANIFEST.json",
+            "PROMOTION_MANIFEST.json 'decouplingPrerequisites' must be a non-empty list",
+        )
+    exclusions = data.get("exclusions")
+    if (
+        not isinstance(exclusions, dict)
+        or not isinstance(exclusions.get("hardExclusions"), list)
+        or not exclusions["hardExclusions"]
+        or not isinstance(exclusions.get("antiBloatRules"), list)
+        or not exclusions["antiBloatRules"]
+    ):
+        add_finding(
+            findings,
+            "promotion_manifest_schema_error",
+            "PROMOTION_MANIFEST.json",
+            "PROMOTION_MANIFEST.json 'exclusions' must define non-empty hardExclusions and antiBloatRules",
+        )
+    cutover_gates = data.get("cutoverGates")
+    if not isinstance(cutover_gates, list) or not cutover_gates:
+        add_finding(
+            findings,
+            "promotion_manifest_schema_error",
+            "PROMOTION_MANIFEST.json",
+            "PROMOTION_MANIFEST.json 'cutoverGates' must be a non-empty list",
+        )
+
+
+def check_markdown_links(repo_root: Path, files: list[Path], findings: list[dict[str, str]]) -> None:
+    for path in files:
+        if path.suffix.lower() != ".md":
+            continue
+        text = read_text_bounded(path)
+        if text is None:
+            continue
+        rel = path.relative_to(repo_root).as_posix()
+        for raw_link in MD_LINK_RE.findall(text):
+            cleaned = raw_link.strip()
+            if not cleaned:
+                continue
+            target = cleaned.split()[0]
+            if target.startswith("<") and target.endswith(">"):
+                target = target[1:-1]
+            parsed = urlsplit(target)
+            if parsed.scheme:
+                if parsed.scheme != "https":
+                    add_finding(
+                        findings,
+                        "non_https_markdown_link",
+                        rel,
+                        f"Non-HTTPS markdown link scheme '{parsed.scheme}'",
+                    )
+            else:
+                if not parsed.path:
+                    add_finding(
+                        findings,
+                        "broken_relative_markdown_link",
+                        rel,
+                        "Relative markdown link has empty file path",
+                    )
+                    continue
+                resolved = (path.parent / parsed.path).resolve()
+                if not resolved.is_relative_to(repo_root) or not resolved.is_file():
+                    add_finding(
+                        findings,
+                        "broken_relative_markdown_link",
+                        rel,
+                        f"Broken relative markdown link: {parsed.path}",
+                    )
+
+
+def check_ai_attribution(repo_root: Path, files: list[Path], findings: list[dict[str, str]]) -> None:
+    for path in files:
+        text = read_text_bounded(path)
+        if text is None:
+            continue
+        rel = path.relative_to(repo_root).as_posix()
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            if AI_COAUTHOR_RE.search(line) or AI_GENERATED_RE.search(line):
+                add_finding(
+                    findings,
+                    "ai_attribution_detected",
+                    f"{rel}:{line_no}",
+                    "Disallowed AI attribution or co-author trailer detected",
+                )
+                break
+
+
+def check_public_cutover(
+    repo_root: Path,
+    files: list[Path],
+    deny_patterns: list[re.Pattern[str]],
+    findings: list[dict[str, str]],
+) -> None:
+    for path in files:
+        text = read_text_bounded(path)
+        if text is None:
+            continue
+        rel = path.relative_to(repo_root).as_posix()
+        seen_codes: set[str] = set()
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            if "public_cutover_rfc1918_leak" not in seen_codes:
+                for m in IPV4_CANDIDATE_RE.finditer(line):
+                    octets = tuple(int(g) for g in m.groups())
+                    if is_private_ipv4(*octets):
+                        add_finding(
+                            findings,
+                            "public_cutover_rfc1918_leak",
+                            f"{rel}:{line_no}",
+                            "Private RFC1918 or CGNAT IPv4 address detected",
+                        )
+                        seen_codes.add("public_cutover_rfc1918_leak")
+                        break
+            if "public_cutover_internal_host_leak" not in seen_codes and INTERNAL_HOST_RE.search(line):
+                add_finding(
+                    findings,
+                    "public_cutover_internal_host_leak",
+                    f"{rel}:{line_no}",
+                    "Internal or private DNS hostname detected",
+                )
+                seen_codes.add("public_cutover_internal_host_leak")
+            if "public_cutover_home_path_leak" not in seen_codes and HOME_PATH_RE.search(line):
+                add_finding(
+                    findings,
+                    "public_cutover_home_path_leak",
+                    f"{rel}:{line_no}",
+                    "Absolute developer home directory path detected",
+                )
+                seen_codes.add("public_cutover_home_path_leak")
+            if "public_cutover_private_key_leak" not in seen_codes and PEM_KEY_RE.search(line):
+                add_finding(
+                    findings,
+                    "public_cutover_private_key_leak",
+                    f"{rel}:{line_no}",
+                    "PEM private key material header detected",
+                )
+                seen_codes.add("public_cutover_private_key_leak")
+            for idx, pattern in enumerate(deny_patterns):
+                tag = f"deny:{idx}"
+                if tag not in seen_codes and pattern.search(line):
+                    add_finding(
+                        findings,
+                        "public_cutover_deny_pattern_match",
+                        f"{rel}:{line_no}",
+                        f"Matched custom deny pattern #{idx + 1}",
+                    )
+                    seen_codes.add(tag)
+
+
+def run_check(
+    repo_path: Path,
+    public_cutover: bool,
+    raw_deny_patterns: list[str],
+) -> dict[str, Any]:
+    repo_root = repo_path.resolve()
+    deny_patterns = [re.compile(expr, re.IGNORECASE) for expr in raw_deny_patterns]
+    findings: list[dict[str, str]] = []
+    checks_run = [
+        "governance_files",
+        "agent_instruction_mirrors",
+        "llms_txt",
+        "server_json",
+        "promotion_manifest",
+        "markdown_links",
+        "ai_attribution",
+    ]
+    if public_cutover:
+        checks_run.append("public_cutover")
+
+    files = iter_repo_files(repo_root)
+    check_governance_files(repo_root, findings)
+    check_agent_instructions(repo_root, findings)
+    check_llms_txt(repo_root, findings)
+    check_server_json(repo_root, findings)
+    check_promotion_manifest(repo_root, findings)
+    check_markdown_links(repo_root, files, findings)
+    check_ai_attribution(repo_root, files, findings)
+    if public_cutover:
+        check_public_cutover(repo_root, files, deny_patterns, findings)
+
+    error_count = sum(1 for item in findings if item["severity"] == "error")
+    exit_code = EXIT_OK if error_count == 0 else EXIT_FINDINGS
+    truncated = max(0, len(findings) - MAX_REPORTED_FINDINGS)
+    return {
+        "tool": "oss-org-audit",
+        "schemaVersion": SCHEMA_VERSION,
+        "target": repo_root.name,
+        "publicCutover": public_cutover,
+        "status": "pass" if exit_code == EXIT_OK else "fail",
+        "exitCode": exit_code,
+        "checksRun": checks_run,
+        "findingCount": len(findings),
+        "truncatedFindings": truncated,
+        "findings": findings[:MAX_REPORTED_FINDINGS],
+    }
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="oss-org-audit",
+        description="Audit a repository against hairglasses-oss governance, schema, and public-cutover standards.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {SCHEMA_VERSION}")
+    sub = parser.add_subparsers(dest="command")
+    check_cmd = sub.add_parser("check", help="Run governance and optional public-cutover checks on a repository.")
+    check_cmd.add_argument("repo_path", help="Path to target repository directory")
+    check_cmd.add_argument(
+        "--public-cutover",
+        action="store_true",
+        help="Enable strict pre-public leak scanning for RFC1918 IPs, private DNS, home paths, and private keys",
+    )
+    check_cmd.add_argument("--json", action="store_true", help="Emit deterministic JSON report to stdout")
+    check_cmd.add_argument(
+        "--deny-pattern",
+        action="append",
+        default=[],
+        help="Additional case-insensitive regex pattern disallowed under --public-cutover (repeatable)",
+    )
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else EXIT_USAGE
+
+    if args.command != "check":
+        parser.print_usage(sys.stderr)
+        return EXIT_USAGE
+
+    target = Path(args.repo_path)
+    if not target.exists() or not target.is_dir():
+        msg = f"Target repository path is not a directory: {args.repo_path}"
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "tool": "oss-org-audit",
+                        "schemaVersion": SCHEMA_VERSION,
+                        "status": "usage_error",
+                        "exitCode": EXIT_USAGE,
+                        "error": msg,
+                    },
+                    indent=2,
+                )
+            )
+        else:
+            print(msg, file=sys.stderr)
+        return EXIT_USAGE
+
+    try:
+        report = run_check(target, args.public_cutover, args.deny_pattern)
+    except re.error as exc:
+        print(f"Invalid --deny-pattern regex: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    except Exception as exc:
+        print(f"oss-org-audit runtime error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"oss-org-audit: {report['status'].upper()} ({report['findingCount']} findings, "
+            f"publicCutover={report['publicCutover']})"
+        )
+        for item in report["findings"]:
+            print(f"  [{item['code']}] {item['path']}: {item['message']}")
+    return int(report["exitCode"])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
