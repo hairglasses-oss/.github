@@ -126,6 +126,8 @@ def iter_repo_files(repo_root: Path) -> list[Path]:
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         root_path = Path(root)
         for name in sorted(files):
+            if name == ".git":
+                continue
             candidate = root_path / name
             if candidate.is_symlink():
                 try:
