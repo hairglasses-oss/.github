@@ -10,9 +10,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const AUDIT_BIN = path.join(ROOT, "bin", "oss-org-audit");
 
-function runAudit(args) {
+function runAudit(args, env = process.env) {
   const proc = spawnSync(AUDIT_BIN, args, {
     cwd: ROOT,
+    env,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -243,6 +244,67 @@ test("red control 7: a home path in a tracked file still fails --public-cutover 
       leaks.map((f) => f.path),
       ["docs/setup.md:3"],
     );
+  });
+});
+
+function gitInFixture(dir, args) {
+  const proc = spawnSync("git", ["-c", "init.defaultBranch=main", ...args], {
+    cwd: dir,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  assert.equal(proc.status, 0, proc.stderr);
+}
+
+test("untracked files in dist, build, venv and node_modules stay skipped under --public-cutover", () => {
+  withFixture((dir) => {
+    const fakeHome = ["", "home", "alice", "workspace", "demo"].join("/");
+    gitInFixture(dir, ["init", "-q"]);
+    for (const sub of ["dist", "build", "venv", "node_modules"]) {
+      fs.mkdirSync(path.join(dir, sub));
+      fs.writeFileSync(path.join(dir, sub, "cache.txt"), `path=${fakeHome}\n`);
+    }
+    gitInFixture(dir, ["add", "README.md"]);
+    const res = runAudit(["check", dir, "--public-cutover", "--json"]);
+    assert.equal(res.status, 0, res.stdout);
+    assert.equal(res.json.findingCount, 0);
+  });
+});
+
+test("red control 8: a home path in a tracked dist/ file fails --public-cutover", () => {
+  withFixture((dir) => {
+    const fakeHome = ["", "home", "alice", "workspace", "demo"].join("/");
+    gitInFixture(dir, ["init", "-q"]);
+    fs.mkdirSync(path.join(dir, "dist"));
+    fs.writeFileSync(path.join(dir, "dist", "bundle.js"), `const root = "${fakeHome}";\n`);
+    fs.mkdirSync(path.join(dir, "build"));
+    fs.writeFileSync(path.join(dir, "build", "untracked.txt"), `path=${fakeHome}\n`);
+    gitInFixture(dir, ["add", "dist/bundle.js"]);
+    const res = runAudit(["check", dir, "--public-cutover", "--json"]);
+    assert.equal(res.status, 100);
+    const leaks = res.json.findings.filter((f) => f.code === "public_cutover_home_path_leak");
+    assert.deepEqual(
+      leaks.map((f) => f.path),
+      ["dist/bundle.js:1"],
+    );
+  });
+});
+
+test("red control 9: inherited GIT_DIR pointing at another repo does not leak tracked paths into a non-git target", () => {
+  withFixture((dir) => {
+    withFixture((other) => {
+      const fakeHome = ["", "home", "alice", "workspace", "demo"].join("/");
+      gitInFixture(other, ["init", "-q"]);
+      fs.mkdirSync(path.join(other, "dist"));
+      fs.writeFileSync(path.join(other, "dist", "leak.js"), "const ok = 1;\n");
+      gitInFixture(other, ["add", "dist/leak.js"]);
+      fs.mkdirSync(path.join(dir, "dist"));
+      fs.writeFileSync(path.join(dir, "dist", "leak.js"), `const root = "${fakeHome}";\n`);
+      const env = { ...process.env, GIT_DIR: path.join(other, ".git"), GIT_WORK_TREE: other };
+      const res = runAudit(["check", dir, "--public-cutover", "--json"], env);
+      assert.equal(res.status, 0, res.stdout);
+      assert.equal(res.json.findingCount, 0);
+    });
   });
 });
 

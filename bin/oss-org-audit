@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -138,6 +139,43 @@ def iter_repo_files(repo_root: Path) -> list[Path]:
                     continue
             result.append(candidate)
     return result
+
+
+def iter_tracked_files_in_skip_dirs(repo_root: Path) -> list[Path]:
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    try:
+        proc = subprocess.run(
+            ["git", "-c", "core.quotepath=off", "ls-files", "-z"],
+            cwd=repo_root,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if proc.returncode != 0:
+        return []
+    skip_names = SKIP_DIRS - {".git"}
+    result: list[Path] = []
+    for raw in proc.stdout.split(b"\x00"):
+        if not raw:
+            continue
+        rel = Path(os.fsdecode(raw))
+        if not any(part in skip_names for part in rel.parts[:-1]):
+            continue
+        candidate = repo_root / rel
+        if candidate.is_symlink():
+            try:
+                resolved = candidate.resolve(strict=True)
+            except OSError:
+                continue
+            if not resolved.is_relative_to(repo_root):
+                continue
+        if candidate.is_file():
+            result.append(candidate)
+    return sorted(result)
 
 
 def check_governance_files(repo_root: Path, findings: list[dict[str, str]]) -> None:
@@ -549,7 +587,9 @@ def run_check(
     check_markdown_links(repo_root, files, findings)
     check_ai_attribution(repo_root, files, findings)
     if public_cutover:
-        check_public_cutover(repo_root, files, deny_patterns, findings)
+        walked = set(files)
+        cutover_files = files + [p for p in iter_tracked_files_in_skip_dirs(repo_root) if p not in walked]
+        check_public_cutover(repo_root, cutover_files, deny_patterns, findings)
 
     error_count = sum(1 for item in findings if item["severity"] == "error")
     exit_code = EXIT_OK if error_count == 0 else EXIT_FINDINGS
