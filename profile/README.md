@@ -1,6 +1,19 @@
 # Hairglasses open source
 
-We build tools that let developers try infrastructure changes and agent workflows locally. Start with a small example, inspect what it would change, and test the failure case before relying on it.
+We build infrastructure for long-running AI agents, and tools that let developers try infrastructure changes and agent workflows locally. Start with a small example, inspect what it would change, and test the failure case before relying on it.
+
+## Start here
+
+| Project | What it is |
+| --- | --- |
+| [fleet-control-rpc](https://github.com/hairglasses-oss/fleet-control-rpc) | A typed Go control plane for a fleet of agent hosts: controller RPC service, mesh discovery, relay and a probe suite. |
+| [agent-eval-bench](https://github.com/hairglasses-oss/agent-eval-bench) | Scores a change to an agent harness against a fixed task set with exact paired statistics and red controls that fail closed. The shipped agents are scripted, so it measures the harness and not a model. |
+| [agent-sdk-harness](https://github.com/hairglasses-oss/agent-sdk-harness) | A planner, workers and reviewer harness on the Claude Agent SDK in TypeScript, with a default-deny tool gate, a budget guard and tests that run offline. |
+| [sandbox-run](https://github.com/hairglasses-oss/sandbox-run) | A rootless Linux sandbox runner for untrusted commands: namespaces, seccomp and fail-closed profiles, with an escape test suite. |
+| [agent-resilience-go](https://github.com/hairglasses-oss/agent-resilience-go) | Go circuit breakers, cancellable retries and coordinated service shutdown. |
+| [agent-latency-go](https://github.com/hairglasses-oss/agent-latency-go) | Concurrent bounded latency windows with `time.Duration` and nanosecond adapters. |
+
+## More to try
 
 | Project | What to try |
 | --- | --- |
