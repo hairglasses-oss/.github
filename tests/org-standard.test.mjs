@@ -216,6 +216,36 @@ test("red control 5: RFC1918, internal hostname, and home-path leaks fail --publ
   });
 });
 
+test("git worktree and submodule .git gitdir files pass --public-cutover", () => {
+  withFixture((dir) => {
+    const gitdir = ["", "home", "alice", "src", "demo", ".git", "worktrees", "demo"].join("/");
+    fs.writeFileSync(path.join(dir, ".git"), `gitdir: ${gitdir}\n`);
+    fs.mkdirSync(path.join(dir, "vendor", "lib"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "vendor", "lib", ".git"), `gitdir: ${gitdir}/modules/lib\n`);
+    const res = runAudit(["check", dir, "--public-cutover", "--json"]);
+    assert.equal(res.status, 0, res.stdout);
+    assert.equal(res.json.status, "pass");
+    assert.equal(res.json.findingCount, 0);
+  });
+});
+
+test("red control 7: a home path in a tracked file still fails --public-cutover inside a worktree", () => {
+  withFixture((dir) => {
+    const gitdir = ["", "home", "alice", "src", "demo", ".git", "worktrees", "demo"].join("/");
+    const fakeHome = ["", "home", "alice", "workspace", "demo"].join("/");
+    fs.writeFileSync(path.join(dir, ".git"), `gitdir: ${gitdir}\n`);
+    fs.mkdirSync(path.join(dir, "docs"));
+    fs.writeFileSync(path.join(dir, "docs", "setup.md"), `# Setup\n\nClone into ${fakeHome} first.\n`);
+    const res = runAudit(["check", dir, "--public-cutover", "--json"]);
+    assert.equal(res.status, 100);
+    const leaks = res.json.findings.filter((f) => f.code === "public_cutover_home_path_leak");
+    assert.deepEqual(
+      leaks.map((f) => f.path),
+      ["docs/setup.md:3"],
+    );
+  });
+});
+
 test("red control 6: non-HTTPS markdown link is rejected", () => {
   withFixture((dir) => {
     const badUrl = ["http", "://example.org/insecure"].join("");
