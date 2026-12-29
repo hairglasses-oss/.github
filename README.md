@@ -1,6 +1,6 @@
 # Hairglasses contributor resources
 
-Try a [small agent evaluation](docs/agent-harness/README.md), open a [focused contribution](CONTRIBUTING.md), or use the [maintainer checklist](docs/maintainers.md) to review a change. Our [organization profile](profile/README.md) lists public projects.
+Start with the [ideal repository standard](docs/ideal-repo-standard.md), try a [small agent evaluation](docs/agent-harness/README.md), open a [focused contribution](CONTRIBUTING.md), or use the [maintainer checklist](docs/maintainers.md) to review a change. Our [organization profile](profile/README.md) lists public projects, and [llms.txt](llms.txt) provides a compact machine-readable index.
 
 ## Choose a starting point
 
@@ -18,18 +18,35 @@ Try a [small agent evaluation](docs/agent-harness/README.md), open a [focused co
 
 GitHub uses the contribution, conduct, support, security, issue and pull request templates here when a repository lacks the corresponding local files. A local issue template directory takes precedence over the whole default set. See [GitHub's inheritance rules](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file).
 
-The dependency configuration, owners, agent instructions and license in this repository apply here only. Choose and test those settings in each project. See [security reporting](SECURITY.md) before opening an issue about a vulnerability.
+The dependency configuration, owners, agent instructions, AI policy, security descriptor and license in this repository apply here only. Choose and test those settings in each project. See [security reporting](SECURITY.md) before opening an issue about a vulnerability, and read [AI contribution policy](AI_POLICY.md) before submitting a pull request.
+
+## Organization standards and schemas
+
+- [Ideal repository standard](docs/ideal-repo-standard.md): maturity tiers, package DAG and linter boundaries, MCP server limits, CLI contracts, agent instruction parity, and hermetic gates.
+- [Deprecation and promotion policy](docs/deprecation-and-promotion.md): 4-part sunset protocol and zero-dead-shim promotion rules.
+- [Public cutover checklist](docs/public-cutover-checklist.md): isolated mirror scrub, secret scanning, topology redaction, and fresh public push gate.
+- [Security insights descriptor](security-insights.yml): OSPS Baseline v2.2.0 metadata for `hairglasses-oss`.
+- [MCP server schema](templates/server.schema.json), [promotion manifest schema](templates/PROMOTION_MANIFEST.schema.json), [repository topic taxonomy](templates/repo-taxonomy.json), and [llms.txt template](templates/llms.txt.tmpl).
+- [LLM discovery index](llms.txt) and [full standards bundle](llms-full.txt).
 
 ## Check a change
 
-Use Python 3.9 or later with PyYAML 6 available to the interpreter. Run both checks from the repository root. They use local examples and require no API access.
+Use Python 3.11 or later (with PyYAML 6 for community checks) and Node 20 or later. Run the full offline gate from the repository root:
 
 ```sh
-python3 -I tests/check.py
-python3 -I docs/agent-harness/check.py
+./bin/gate --json < /dev/null
 ```
 
-The first checks local links, issue form structure, ownership and dependency policy. The second tests an outcome grader against correct, incorrect and malformed results. See the [lab instructions](docs/agent-harness/README.md) to grade an individual result.
+Or run the individual checks directly:
+
+```sh
+python3 -I tests/check.py < /dev/null
+python3 -I docs/agent-harness/check.py < /dev/null
+node tests/org-standard.test.mjs < /dev/null
+./bin/oss-org-audit check . --public-cutover --json < /dev/null
+```
+
+`tests/check.py` checks local links, issue form structure, ownership and dependency policy. `docs/agent-harness/check.py` tests an outcome grader against correct, incorrect and malformed results. [oss-org-audit](bin/oss-org-audit) validates governance files, instruction mirror parity, `llms.txt`, optional `server.json` and `PROMOTION_MANIFEST.json`, attribution hygiene, markdown links, and `--public-cutover` leak checks. See the [lab instructions](docs/agent-harness/README.md) to grade an individual result.
 
 ## Repeat the public audit
 
