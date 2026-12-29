@@ -9,11 +9,19 @@ We build infrastructure for long-running AI agents, and tools that let developer
 | Project | What it is |
 | --- | --- |
 | [fleet-control-rpc](https://github.com/hairglasses-oss/fleet-control-rpc) | A typed Go control plane for a fleet of agent hosts: controller RPC service, mesh discovery, relay and a probe suite. |
+| [Operator Emulator](https://github.com/hairglasses-oss/operator-emulator) | Runs unattended code review between two independent AI agent teams, with a separate grader and a decision history you can replay and audit. Python standard library. |
+| [deep-research-atlas](https://github.com/hairglasses-oss/deep-research-atlas) | A research library agents can search without flooding their context: a four-tier index, a CLI and a stdio MCP server whose every answer fits in 5,800 bytes, with redaction that fails closed. Python and JavaScript, standard library only. |
 | [agent-eval-bench](https://github.com/hairglasses-oss/agent-eval-bench) | Scores a change to an agent harness against a fixed task set with exact paired statistics and red controls that fail closed. Includes [one real-model result](https://github.com/hairglasses-oss/agent-eval-bench/blob/main/docs/real-model-ab-results.md): dropping old turns against compacting them. |
 | [agent-sdk-harness](https://github.com/hairglasses-oss/agent-sdk-harness) | A planner, workers and reviewer harness on the Claude Agent SDK in TypeScript, with a default-deny tool gate, a budget guard and tests that run offline. |
 | [sandbox-run](https://github.com/hairglasses-oss/sandbox-run) | A rootless Linux sandbox runner for untrusted commands: namespaces, seccomp and fail-closed profiles, with an escape test suite. |
 | [agent-resilience-go](https://github.com/hairglasses-oss/agent-resilience-go) | Go circuit breakers, cancellable retries and coordinated service shutdown. |
 | [agent-latency-go](https://github.com/hairglasses-oss/agent-latency-go) | Concurrent bounded latency windows with `time.Duration` and nanosecond adapters. |
+
+## About
+
+I'm Mitch. I run Claude Code, Codex and Gemini CLI sessions unattended across several Linux and macOS workstations, and these three projects are what make that safe to leave running. One decides where a session may run, one lets agent teams review each other's changes without me coordinating every step, and one gives the fleet a shared research memory that is cheap to query and safe to share.
+
+They follow the same rule: when a check cannot run, the answer is no. Each one runs locally from a fresh checkout and ships a demo or test that shows the failure it is meant to catch.
 
 ## More to try
 
