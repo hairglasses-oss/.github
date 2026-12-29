@@ -1,18 +1,27 @@
 ![Hairglasses Open Source](assets/banner.png)
 
-# Hairglasses Open Source
+# Hairglasses open source
 
-We build developer tools, infrastructure modules, and offline-verifiable agent harnesses designed to be inspected locally before changing live systems. Every repository follows our [ideal repository standard](https://github.com/hairglasses-oss/.github/blob/main/docs/ideal-repo-standard.md) and verifies changes through deterministic offline gates with failing negative controls.
+We build infrastructure for long-running AI agents, and tools that let developers try infrastructure changes and agent workflows locally. Start with a small example, inspect what it would change, and test the failure case before relying on it.
 
-Try a local infrastructure change or give an agent a small task with a result you can check. Our examples use synthetic inputs so you can see what happens when a request succeeds and when it fails.
+## Start here
 
-## Pick an experiment
+| Project | What it is |
+| --- | --- |
+| [fleet-control-rpc](https://github.com/hairglasses-oss/fleet-control-rpc) | A typed Go control plane for a fleet of agent hosts: controller RPC service, mesh discovery, relay and a probe suite. |
+| [agent-eval-bench](https://github.com/hairglasses-oss/agent-eval-bench) | Scores a change to an agent harness against a fixed task set with exact paired statistics and red controls that fail closed. Includes [one real-model result](https://github.com/hairglasses-oss/agent-eval-bench/blob/main/docs/real-model-ab-results.md): dropping old turns against compacting them. |
+| [agent-sdk-harness](https://github.com/hairglasses-oss/agent-sdk-harness) | A planner, workers and reviewer harness on the Claude Agent SDK in TypeScript, with a default-deny tool gate, a budget guard and tests that run offline. |
+| [sandbox-run](https://github.com/hairglasses-oss/sandbox-run) | A rootless Linux sandbox runner for untrusted commands: namespaces, seccomp and fail-closed profiles, with an escape test suite. |
+| [agent-resilience-go](https://github.com/hairglasses-oss/agent-resilience-go) | Go circuit breakers, cancellable retries and coordinated service shutdown. |
+| [agent-latency-go](https://github.com/hairglasses-oss/agent-latency-go) | Concurrent bounded latency windows with `time.Duration` and nanosecond adapters. |
+
+## More to try
 
 | Project | What to try |
 | --- | --- |
-| [Platform Skills](https://github.com/hairglasses-oss/platform-skills) | Turn a cluster request into a reviewable change. Inspect the files the skill produces and the checks that guard the request. |
-| [OpenTofu modules](https://github.com/hairglasses-oss/tofu-modules) | Compare how a small set of inputs shapes EKS and GKE configurations. Run a mock plan without creating a cluster. |
-| [Agent harness lab](https://github.com/hairglasses-oss/.github/tree/main/docs/agent-harness) | Give an agent two synthetic tickets and ask it to close just one. The grader catches changes to the other ticket. |
+| [Platform skills](https://github.com/hairglasses-oss/platform-skills) | Explore self-service workflows for infrastructure requests, Kubernetes, service alerts and CI. Built with a collaborator; see the repository's contributors. |
+| [OpenTofu modules](https://github.com/hairglasses-oss/tofu-modules) | See how mock plans test EKS and GKE configuration without creating a cluster. Built with a collaborator; see the repository's contributors. |
+| [Agent harness lab](https://github.com/hairglasses-oss/.github/tree/main/docs/agent-harness) | Test whether an agent changed only the requested record. The example runs offline with Python. |
 
 ## Run a check offline
 
@@ -25,18 +34,6 @@ python3 -I -B harness.py < examples/mismatch.json
 
 The first run passes both cases. The second exits with status 1 and flags case 2. Change the expected word count in your local copy and run it again to see what the check measures.
 
-## Public catalog
-
-| Project | Maturity | Purpose | What to try |
-| :--- | :--- | :--- | :--- |
-| [.github](https://github.com/hairglasses-oss/.github) | `stable` | Org governance, schemas, audit CLI, and harness lab | Run `./bin/gate` or `./bin/oss-org-audit check <repo> --json` offline. |
-| [platform-skills](https://github.com/hairglasses-oss/platform-skills) | `beta` | Self-service operational workflows | Explore infrastructure request, Kubernetes, alert, and CI skill templates. |
-| [tofu-modules](https://github.com/hairglasses-oss/tofu-modules) | `beta` | Offline-tested OpenTofu modules | Run mocked EKS and GKE plans without creating live cloud clusters. |
-
-## Maturity tiers
-
-Every repository carries one lifecycle topic from our [topic taxonomy](https://github.com/hairglasses-oss/.github/blob/main/templates/repo-taxonomy.json): `tier-incubating`, `tier-beta`, `tier-stable`, `tier-deprecated`, or `tier-archived`. Superseded repositories follow our [4-part deprecation and promotion protocol](https://github.com/hairglasses-oss/.github/blob/main/docs/deprecation-and-promotion.md).
-
 ## Discovery and audit tooling
 
 - **LLM discovery:** [llms.txt](https://github.com/hairglasses-oss/.github/blob/main/llms.txt) and [llms-full.txt](https://github.com/hairglasses-oss/.github/blob/main/llms-full.txt)
@@ -45,11 +42,9 @@ Every repository carries one lifecycle topic from our [topic taxonomy](https://g
 
 ## Make a first contribution
 
-For a self-contained exercise, try the [offline harness starter](https://github.com/hairglasses-oss/.github/tree/main/examples/offline-harness). It includes a deliberate failure you can reproduce without cloud credentials.
+For a self-contained exercise, try the [offline harness starter](https://github.com/hairglasses-oss/.github/tree/main/examples/offline-harness). It includes a deliberate failure you can reproduce without cloud credentials. Our [triage guide](https://github.com/hairglasses-oss/.github/blob/main/docs/triage.md) explains how maintainers choose first issues.
 
-A small failing test, a clearer error message or a reproducible example makes a useful first pull request. Include the tool version, input and expected result. The [triage guide](https://github.com/hairglasses-oss/.github/blob/main/docs/triage.md) explains how maintainers choose first issues.
-
-Pick a behavior you can reproduce. See [how to contribute](https://github.com/hairglasses-oss/.github/blob/main/CONTRIBUTING.md), our [AI assistance policy](https://github.com/hairglasses-oss/.github/blob/main/AI_POLICY.md) and our [community expectations](https://github.com/hairglasses-oss/.github/blob/main/CODE_OF_CONDUCT.md).
+Pick a behavior you can reproduce. A small regression test, a clearer error message or a working example makes a good first pull request. See [how to contribute](https://github.com/hairglasses-oss/.github/blob/main/CONTRIBUTING.md), our [AI assistance policy](https://github.com/hairglasses-oss/.github/blob/main/AI_POLICY.md) and our [community expectations](https://github.com/hairglasses-oss/.github/blob/main/CODE_OF_CONDUCT.md).
 
 For security concerns, [report privately](https://github.com/hairglasses-oss/.github/blob/main/SECURITY.md).
 

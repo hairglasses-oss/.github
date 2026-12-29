@@ -1,0 +1,66 @@
+header:
+  schema-version: 2.2.0
+  last-updated: '2026-12-09'
+  last-reviewed: '2026-12-09'
+  url: https://github.com/hairglasses-oss/.github/blob/main/security-insights.yml
+  comment: Organization-wide OSPS Baseline security descriptor for hairglasses-oss.
+
+project:
+  name: Hairglasses OSS
+  homepage: https://github.com/hairglasses-oss
+  roadmap: https://github.com/hairglasses-oss/.github/blob/main/docs/ideal-repo-standard.md
+  administrators:
+    - name: AustinRP2008
+      affiliation: Hairglasses OSS
+      social: https://github.com/AustinRP2008
+      primary: true
+    - name: hairglasses
+      affiliation: Hairglasses OSS
+      social: https://github.com/hairglasses
+      primary: true
+  repositories:
+    - name: .github
+      url: https://github.com/hairglasses-oss/.github
+      comment: Organization defaults, standards, schemas, and audit CLI.
+    - name: platform-skills
+      url: https://github.com/hairglasses-oss/platform-skills
+      comment: Self-service operational workflows for infrastructure, Kubernetes, alerts, and CI.
+    - name: tofu-modules
+      url: https://github.com/hairglasses-oss/tofu-modules
+      comment: Offline-tested OpenTofu modules using mocked plans.
+  vulnerability-reporting:
+    reports-accepted: true
+    bug-bounty-available: false
+    security-policy: https://github.com/hairglasses-oss/.github/blob/main/SECURITY.md
+    in-scope:
+      - Governance tooling, audit scripts, and schema validators in hairglasses-oss repositories
+      - Published modules, workflows, and MCP or CLI contracts in public repositories
+    out-of-scope:
+      - Unreproducible findings lacking synthetic minimal proof of concept
+      - Reports containing live credentials or unauthorized testing against third-party systems
+
+repository:
+  url: https://github.com/hairglasses-oss/.github
+  status: active
+  accepts-change-request: true
+  accepts-automated-change-request: false
+  core-team:
+    - name: AustinRP2008
+      social: https://github.com/AustinRP2008
+    - name: hairglasses
+      social: https://github.com/hairglasses
+  license:
+    url: https://github.com/hairglasses-oss/.github/blob/main/LICENSE
+    expression: MIT
+  security:
+    assessments:
+      self:
+        comment: Offline community, agent-harness, and org-standard audit gates verified via bin/gate.
+    tools:
+      - name: oss-org-audit
+        type: sca
+        version: 1.0.0
+        comment: Local deterministic governance, mirror parity, schema, and public-cutover leak auditor.
+      - name: Dependabot
+        type: sca
+        comment: Weekly GitHub Actions dependency updates configured in .github/dependabot.yml.
