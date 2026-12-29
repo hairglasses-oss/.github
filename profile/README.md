@@ -1,3 +1,5 @@
+![Hairglasses Open Source](assets/banner.png)
+
 # Hairglasses open source
 
 We build infrastructure for long-running AI agents, and tools that let developers try infrastructure changes and agent workflows locally. Start with a small example, inspect what it would change, and test the failure case before relying on it.
@@ -21,6 +23,17 @@ We build infrastructure for long-running AI agents, and tools that let developer
 | [OpenTofu modules](https://github.com/hairglasses-oss/tofu-modules) | See how mock plans test EKS and GKE configuration without creating a cluster. Built with a collaborator; see the repository's contributors. |
 | [Agent harness lab](https://github.com/hairglasses-oss/.github/tree/main/docs/agent-harness) | Test whether an agent changed only the requested record. The example runs offline with Python. |
 
+## Run a check offline
+
+The [offline harness starter](https://github.com/hairglasses-oss/.github/tree/main/examples/offline-harness) uses Python 3.11 or newer and the standard library. From the starter directory, try both inputs.
+
+```sh
+python3 -I -B harness.py < examples/pass.json
+python3 -I -B harness.py < examples/mismatch.json
+```
+
+The first run passes both cases. The second exits with status 1 and flags case 2. Change the expected word count in your local copy and run it again to see what the check measures.
+
 ## Discovery and audit tooling
 
 - **LLM discovery:** [llms.txt](https://github.com/hairglasses-oss/.github/blob/main/llms.txt) and [llms-full.txt](https://github.com/hairglasses-oss/.github/blob/main/llms-full.txt)
@@ -34,3 +47,5 @@ For a self-contained exercise, try the [offline harness starter](https://github.
 Pick a behavior you can reproduce. A small regression test, a clearer error message or a working example makes a good first pull request. See [how to contribute](https://github.com/hairglasses-oss/.github/blob/main/CONTRIBUTING.md), our [AI assistance policy](https://github.com/hairglasses-oss/.github/blob/main/AI_POLICY.md) and our [community expectations](https://github.com/hairglasses-oss/.github/blob/main/CODE_OF_CONDUCT.md).
 
 For security concerns, [report privately](https://github.com/hairglasses-oss/.github/blob/main/SECURITY.md).
+
+[Contributing](https://github.com/hairglasses-oss/.github/blob/main/CONTRIBUTING.md) · [Community expectations](https://github.com/hairglasses-oss/.github/blob/main/CODE_OF_CONDUCT.md) · [Report a security concern privately](https://github.com/hairglasses-oss/.github/blob/main/SECURITY.md) · [Transparent logo](assets/mark.png)
