@@ -1,0 +1,92 @@
+# Hairglasses OSS — Full Organization Standards & Reference Bundle
+
+Organization: https://github.com/hairglasses-oss
+Control Plane Repository: https://github.com/hairglasses-oss/.github
+Public Catalog: `.github`, `platform-skills`, `tofu-modules`
+
+---
+
+## 1. Organization Mission & Public Repositories
+
+Hairglasses OSS builds developer tools, infrastructure modules, and offline-verifiable agent harnesses designed for local inspection before execution:
+- `https://github.com/hairglasses-oss/.github`: Organization community defaults, repository standards, schemas, audit CLI (`bin/oss-org-audit`), and offline agent-harness lab (`docs/agent-harness/`).
+- `https://github.com/hairglasses-oss/platform-skills`: Self-service workflows for infrastructure requests, Kubernetes, service alerts, and CI.
+- `https://github.com/hairglasses-oss/tofu-modules`: OpenTofu modules tested offline via mocked plans without live cluster creation.
+
+---
+
+## 2. Maturity Tiers & Topic Taxonomy (`templates/repo-taxonomy.json`)
+
+Every active repository carries required topics across four groups:
+1. Organization: `hairglasses-oss`
+2. Maturity tier (exactly one): `tier-incubating`, `tier-beta`, `tier-stable`, `tier-deprecated`, `tier-archived`
+3. Primary language: e.g. `go`, `python`, `rust`, `typescript`, `javascript`, `shell`, `lua`, `qml`, `opentofu`, `markdown`
+4. Domain: e.g. `mcp-server`, `mcp-apps`, `agent-harness`, `llm-discovery`, `evals`, `wayland-desktop`, `hyprland`, `themes`, `devtools`, `cli`, `sdk`, `infrastructure`, `governance`, `plugins`, `forensics`, `research`
+
+---
+
+## 3. Ideal Repository Standard (`docs/ideal-repo-standard.md`)
+
+- **Topology & DAG Boundaries:** Default to cohesive product workspaces; split standalone libraries only for zero/minimal-dependency external primitives (`<= 2` direct deps). Enforce acyclic package layering (`cmd/ -> internal/<repo>/ -> internal/pkg/`, reserving `pkg/` for SemVer public APIs) and static linter bans on unsafe APIs (`forbidigo`, `depguard`, `clippy.toml`).
+- **MCP Servers & SEP-1865 Apps:** Cap each MCP server at `<= 8` verb-dispatched tools; publish `server.json` conforming to `templates/server.schema.json` (`<= 128 KiB`, reverse-DNS `io.github.hairglasses-oss/<repo>`, `_meta` publisher block `<= 4 KiB`). Isolate stdio JSON-RPC on FD 1 with NDJSON and `Content-Length` framing and `< 6 KB` response envelopes. Interactive UI resources use `ui://` and `text/html;profile=mcp-app` with `_meta.ui.resourceUri` and fail-closed `_meta.ui.csp`.
+- **CLI Contract:** Machine-readable `--json` to `stdout`, diagnostics to `stderr`, root JSON Schema with anti-drift field tests, semantic exit codes (`0` clean, `1` system error, `2` usage/invalid input, `100` policy/audit findings), `--dry-run`/`--check` preview defaults, temp-file + `fsync` + atomic replace, and single-shot pre-mutation `.bak` snapshot guarded against overwrite.
+- **Agent Instructions & LLM Discovery:** Canonical `AGENTS.md` with aligned `CLAUDE.md` and `GEMINI.md` mirrors (symlink, exact match, or thin `@AGENTS.md` import); root `llms.txt` (`< 6 KB` recommended, `<= 16 KiB` cap); portable `.agents/skills/<name>/SKILL.md`.
+- **Hermetic Local Gate:** Executable `./bin/gate` supporting `--json`, running completely offline (`< /dev/null`) with positive controls and failing red controls proving checks catch real defects.
+
+---
+
+## 4. AI Contribution Policy (`AI_POLICY.md`)
+
+- Human contributors remain strictly accountable for every line submitted; unsupervised autonomous bot pull requests are rejected.
+- Zero AI attribution: preserve real human author/committer and upstream provenance/licenses; omit AI co-author trailers, session IDs, and generated-by/generated-with footers.
+- Mandatory deterministic verification via `./bin/gate` with failing controls for bug fixes and safety guards.
+- Zero private prompts, transcripts, credentials, internal hostnames, or proprietary repository details in public artifacts.
+
+---
+
+## 5. Deprecation & Clean-Room Promotion (`docs/deprecation-and-promotion.md`)
+
+Four-part sunset protocol before archiving:
+1. Metadata first (`tier-deprecated`/`tier-archived`, `[DEPRECATED]` / replacement URL description).
+2. Top-of-README `> [!WARNING]` sunset banner with date and read-only status.
+3. Executable migration path linking successor and concrete migration steps.
+4. Explicit OSI license and community fork freedom statement.
+
+Clean-room promotion rules:
+- Maintain `PROMOTION_MANIFEST.json` matching `templates/PROMOTION_MANIFEST.schema.json`.
+- Zero dead shims, dated staging forks, or unverified compatibility wrappers carried forward.
+- Decouple host-local paths, private network names, and live credentials before promotion.
+
+---
+
+## 6. Public Cutover Checklist (`docs/public-cutover-checklist.md`)
+
+1. Work on an isolated `git clone --mirror` clone.
+2. Run dual-pass secret scans (`gitleaks` + `trufflehog`); revoke/rotate any discovered live secret immediately.
+3. Scrub internal network ranges (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`), private DNS suffixes (`.internal`, `.local`, `.lan`, `.corp`, `.ts.net`), developer home paths, and private key blocks; verify with `./bin/oss-org-audit check <repo> --public-cutover --json < /dev/null`.
+4. Verify `./bin/gate --json < /dev/null` offline with zero credentials or live desktop coupling.
+5. Confirm non-inherited `LICENSE` and `.github/CODEOWNERS` alongside `SECURITY.md`, `AI_POLICY.md`, `CONTRIBUTING.md`, `AGENTS.md`/`CLAUDE.md`/`GEMINI.md`, `llms.txt`, and `security-insights.yml`.
+6. Push verified refs to a newly created empty public repository and enable Secret Scanning, Push Protection, Private Vulnerability Reporting, Dependabot updates, read-only `GITHUB_TOKEN`, branch rulesets, and required topics.
+
+---
+
+## 7. Org Audit CLI (`bin/oss-org-audit`)
+
+Usage:
+  ./bin/oss-org-audit check <repo_path> [--public-cutover] [--json] [--deny-pattern REGEX]
+
+Exit codes:
+  0   All checks passed
+  100 One or more policy or cutover findings detected
+  2   Invalid CLI arguments or missing target directory
+  1   Unexpected runtime error
+
+Checks:
+- Required governance files: `LICENSE`, `SECURITY.md`, `AI_POLICY.md`, `CONTRIBUTING.md`, `README.md`
+- Instruction mirror parity: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`
+- Discovery index: `llms.txt` (`<= 16 KiB`)
+- Optional `server.json`: JSON validity, `<= 128 KiB`, reverse-DNS `name`, semver `version`, `<= 8` tools, `<= 4 KiB` publisher `_meta`
+- Optional `PROMOTION_MANIFEST.json`: required promotion manifest fields and valid maturity tier
+- Markdown link safety: `https://` scheme for external links, existing files inside repo root for relative links
+- Zero AI attribution trailers/footers
+- `--public-cutover`: zero RFC 1918 / CGNAT IPv4 addresses, zero private DNS hostnames, zero absolute home directory paths, zero PEM private key headers, plus custom `--deny-pattern` matches
